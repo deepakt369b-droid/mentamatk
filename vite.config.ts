@@ -12,6 +12,33 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 export default defineConfig({
   nitro: {
     preset: "node-server",
+    routeRules: {
+      "/assets/**": {
+        headers: {
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      },
+      "/fonts/**": {
+        headers: {
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      },
+      "/images/**": {
+        headers: {
+          "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+        },
+      },
+      "/lottie/**": {
+        headers: {
+          "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+        },
+      },
+      "/favicon.svg": {
+        headers: {
+          "Cache-Control": "public, max-age=604800",
+        },
+      },
+    },
   },
   vite: {
     server: { allowedHosts: [".trycloudflare.com"] },

@@ -4,11 +4,13 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { inquirySchema } from "./validation";
+import { withTtlCache } from "@/lib/cache";
 
 /** Read-only publishable client for public data (RLS applies as anon). */
 function publicClient() {
-  const url = process.env["SUPABASE_URL"]!;
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) return null;
   return createClient<Database>(url, key, {
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
     global: {
@@ -29,36 +31,46 @@ export type PublicSettings = Omit<
 >;
 
 export const getSiteSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await publicClient()
-    .from("site_settings")
-    .select(
-      "id, site_title, site_description, gtm_id, ga4_id, meta_pixel_id, bing_verification, google_verification, google_maps_embed_url, social_linkedin, social_x, social_instagram, social_youtube, updated_at",
-    )
-    .eq("id", 1)
-    .maybeSingle();
-  if (error) throw new Error("Could not load settings");
-  return data;
+  return withTtlCache("public:site_settings", 5 * 60 * 1000, async () => {
+    const client = publicClient();
+    if (!client) return null;
+    const { data, error } = await client
+      .from("site_settings")
+      .select(
+        "id, site_title, site_description, gtm_id, ga4_id, meta_pixel_id, bing_verification, google_verification, google_maps_embed_url, social_linkedin, social_x, social_instagram, social_youtube, updated_at",
+      )
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw new Error("Could not load settings");
+    return data;
+  });
 });
 
 export const listPublishedPosts = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await publicClient()
-    .from("posts")
-    .select("id, slug, title, excerpt, cover_url, published_at, updated_at, body")
-    .eq("status", "published")
-    .order("published_at", { ascending: false })
-    .limit(100);
-  if (error) throw new Error("Could not load insights");
-  // Reading time is derived here so the article body never ships to the list.
-  return (data ?? []).map(({ body: text, ...post }) => ({
-    ...post,
-    reading_minutes: Math.max(1, Math.round(text.split(/\s+/).length / 200)),
-  }));
+  return withTtlCache("public:published_posts", 60 * 1000, async () => {
+    const client = publicClient();
+    if (!client) return [];
+    const { data, error } = await client
+      .from("posts")
+      .select("id, slug, title, excerpt, cover_url, published_at, updated_at, body")
+      .eq("status", "published")
+      .order("published_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error("Could not load insights");
+    // Reading time is derived here so the article body never ships to the list.
+    return (data ?? []).map(({ body: text, ...post }) => ({
+      ...post,
+      reading_minutes: Math.max(1, Math.round(text.split(/\s+/).length / 200)),
+    }));
+  });
 });
 
 export const getPublishedPost = createServerFn({ method: "GET" })
   .inputValidator((d: { slug: string }) => z.object({ slug: z.string().min(1).max(120) }).parse(d))
   .handler(async ({ data }) => {
-    const { data: post, error } = await publicClient()
+    const client = publicClient();
+    if (!client) return null;
+    const { data: post, error } = await client
       .from("posts")
       .select("*")
       .eq("slug", data.slug)
@@ -69,13 +81,17 @@ export const getPublishedPost = createServerFn({ method: "GET" })
   });
 
 export const listGallery = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await publicClient()
-    .from("gallery_items")
-    .select("*")
-    .order("sort_order")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error("Could not load gallery");
-  return data ?? [];
+  return withTtlCache("public:gallery", 5 * 60 * 1000, async () => {
+    const client = publicClient();
+    if (!client) return [];
+    const { data, error } = await client
+      .from("gallery_items")
+      .select("*")
+      .order("sort_order")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Could not load gallery");
+    return data ?? [];
+  });
 });
 
 async function sha256(input: string) {
@@ -136,13 +152,17 @@ export const getOrigin = createServerFn({ method: "GET" }).handler(() => {
 });
 
 export const listTeam = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await publicClient()
-    .from("team_members")
-    .select("id, name, role, bio, photo_url, sort_order, published")
-    .eq("published", true)
-    .order("sort_order");
-  if (error) throw new Error("Could not load team");
-  return data ?? [];
+  return withTtlCache("public:team", 5 * 60 * 1000, async () => {
+    const client = publicClient();
+    if (!client) return [];
+    const { data, error } = await client
+      .from("team_members")
+      .select("id, name, role, bio, photo_url, sort_order, published")
+      .eq("published", true)
+      .order("sort_order");
+    if (error) throw new Error("Could not load team");
+    return data ?? [];
+  });
 });
 
 export const listLatestPosts = createServerFn({ method: "GET" })
@@ -150,8 +170,10 @@ export const listLatestPosts = createServerFn({ method: "GET" })
     z.object({ limit: z.number().int().min(1).max(100).optional() }).parse(d),
   )
   .handler(async ({ data }) => {
+    const client = publicClient();
+    if (!client) return [];
     const limit = data.limit ?? 6;
-    const { data: posts, error } = await publicClient()
+    const { data: posts, error } = await client
       .from("posts")
       .select("id, slug, title, excerpt, cover_url, published_at")
       .eq("status", "published")
@@ -164,7 +186,9 @@ export const listLatestPosts = createServerFn({ method: "GET" })
 export const getTeamMember = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => z.object({ id: z.string().min(1) }).parse(d))
   .handler(async ({ data }) => {
-    const { data: member, error } = await publicClient()
+    const client = publicClient();
+    if (!client) return null;
+    const { data: member, error } = await client
       .from("team_members")
       .select("*")
       .eq("id", data.id)

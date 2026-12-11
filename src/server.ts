@@ -52,7 +52,29 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+
+      // Add browser/CDN caching on successful public GET HTML responses
+      const url = new URL(request.url);
+      if (
+        request.method === "GET" &&
+        normalized.status === 200 &&
+        !normalized.headers.has("cache-control") &&
+        !url.pathname.startsWith("/admin") &&
+        !url.pathname.startsWith("/auth") &&
+        !url.pathname.startsWith("/_serverFn") &&
+        (normalized.headers.get("content-type") ?? "").includes("text/html")
+      ) {
+        const headers = new Headers(normalized.headers);
+        headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+        return new Response(normalized.body, {
+          status: normalized.status,
+          statusText: normalized.statusText,
+          headers,
+        });
+      }
+
+      return normalized;
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

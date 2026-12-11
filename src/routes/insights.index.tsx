@@ -12,7 +12,13 @@ import { CTABand } from "@/components/site/Sections";
 
 const postsQuery = queryOptions({
   queryKey: ["posts", "published"],
-  queryFn: () => listPublishedPosts(),
+  queryFn: async () => {
+    try {
+      return await listPublishedPosts();
+    } catch {
+      return [];
+    }
+  },
 });
 
 const BRIEFING_CATEGORIES = [

@@ -12,7 +12,13 @@ import { CTABand } from "@/components/site/Sections";
 
 const galleryQuery = queryOptions({
   queryKey: ["gallery"],
-  queryFn: () => listGallery(),
+  queryFn: async () => {
+    try {
+      return await listGallery();
+    } catch {
+      return [];
+    }
+  },
 });
 
 const SHOWCASE_CATEGORIES = [

@@ -10,7 +10,12 @@ import { ArrowUpRight } from "@/components/icons/nvidia";
 
 export const Route = createFileRoute("/insights/$slug")({
   loader: async ({ params }) => {
-    const post = await getPublishedPost({ data: { slug: params.slug } });
+    let post = null;
+    try {
+      post = await getPublishedPost({ data: { slug: params.slug } });
+    } catch {
+      post = null;
+    }
     if (!post) throw notFound();
     return { post };
   },
