@@ -1,0 +1,1 @@
+Fix SSR crash: (1) index.tsx import WordReveal from PageHero, replace broken `script` head block with `scripts` using orgJsonLd + FAQPage JSON-LD; (2) regulatory-landscape.tsx import orgJsonLd from content; (3) services.$slug.tsx import company. Then verify via curl/tsc and agent-browser review of the site.

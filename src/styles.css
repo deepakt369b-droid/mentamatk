@@ -1,0 +1,548 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Roboto, self-hosted (variable weight 100–900, latin incl. é/ä) — no third-party font request, immune to CORS/extension interference */
+@font-face {
+  font-family: "Roboto";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url("/fonts/roboto-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/playfair-display-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/playfair-display-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-normal.woff2") format("woff2");
+}
+
+/*
+ * Méntämark design system — semantic tokens audited from hartregie.nl.
+ * Brand palette — extracted from Mentamark_Company_Profile-KC reviewed-1.pdf
+ * (colors only; no logos, icons, or layouts imported):
+ *   navy #2E368E, deep navy #1D2366, amber #FAAF3B, amber-deep #E28C06,
+ *   surface #F3F4FA, border #E6E7F2, ink #1F2433, muted #4D4E4E, white #FFFFFF
+ */
+@theme inline {
+  --font-sans: "Roboto", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Roboto", ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: "Playfair Display", Georgia, serif;
+  --font-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 2px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-xl: 32px;
+  --spacing-s1: 8px;
+  --spacing-s2: 16px;
+  --spacing-s3: 24px;
+  --spacing-s4: 32px;
+  --spacing-s5: 48px;
+  --spacing-s6: 64px;
+  --spacing-s7: 96px;
+  --spacing-s8: 128px;
+  --spacing-s9: 144px;
+  --spacing-s10: 160px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-border: var(--ink-border);
+  --color-signal: var(--signal);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --duration-fast: 200ms;
+  --duration-base: 250ms;
+}
+
+:root {
+  --radius: 8px;
+  /* surface-muted: white reading canvas */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0 0 0);
+  /* action-primary: brand navy #2E368E (from company profile PDF) */
+  --primary: oklch(0.383 0.144 273.5);
+  --primary-foreground: oklch(1 0 0);
+  /* light lavender surface #F3F4FA / body ink #1F2433 (PDF) */
+  --secondary: oklch(0.968 0.008 278.6);
+  --secondary-foreground: oklch(0.262 0.029 270.1);
+  --muted: oklch(0.968 0.008 278.6);
+  --muted-foreground: oklch(0.423 0.001 197.1);
+  --accent: oklch(0.93 0.015 281.9);
+  --accent-foreground: oklch(0.262 0.029 270.1);
+  --destructive: oklch(0.55 0.21 27);
+  --destructive-foreground: oklch(1 0 0);
+  /* hairline rule #E6E7F2 (PDF) */
+  --border: oklch(0.93 0.015 281.9);
+  --input: oklch(0.93 0.015 281.9);
+  --ring: oklch(0.383 0.144 273.5);
+  /* surface-base: brand navy #2E368E editorial bands (PDF page background) */
+  --ink: oklch(0.383 0.144 273.5);
+  --ink-foreground: oklch(1 0 0);
+  /* muted on navy = light lavender #E6E7F2 at reduced emphasis: 7.6:1 on navy */
+  --ink-muted: oklch(0.93 0.015 281.9 / 78%);
+  --ink-border: oklch(1 0 0 / 16%);
+  /* accent-signal: amber #FAAF3B (PDF secondary fill); 5.5:1 on navy */
+  --signal: oklch(0.807 0.152 73.5);
+  /* brand navy #2E368E / deep #1D2366 (PDF) */
+  --brand: oklch(0.383 0.144 273.5);
+  --brand-deep: oklch(0.298 0.116 273.1);
+  --brand-foreground: oklch(1 0 0);
+  --sidebar: oklch(0.298 0.116 273.1);
+  --sidebar-foreground: oklch(1 0 0);
+  --sidebar-primary: oklch(0.807 0.152 73.5);
+  --sidebar-primary-foreground: oklch(0.262 0.029 270.1);
+  --sidebar-accent: oklch(0.383 0.144 273.5);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.807 0.152 73.5);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--color-signal);
+    color: var(--color-ink);
+  }
+}
+
+/* Lenis */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+/* Never allow horizontal page scroll on small screens */
+html,
+body {
+  overflow-x: clip;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Editorial type */
+@utility eyebrow {
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  font-weight: 500;
+}
+@utility doc-ref {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+@utility display {
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+@utility hairline {
+  border-color: var(--color-border);
+  border-top-width: 1px;
+}
+@utility container-x {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-inline: 24px;
+  @media (min-width: 1024px) {
+    padding-inline: 48px;
+  }
+}
+@utility min-h-dvh-safe {
+  min-height: 100svh;
+  min-height: 100dvh;
+}
+/* Giant footer wordmark: solid extruded-glass depth. Face and rim read as one
+   lit surface; depth steps recede cleanly below with no negative-offset
+   highlights (offset highlights intersect across glyph overlaps and read as
+   seams). One soft amber rim from the lower right. */
+@utility footer-wordmark {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 0.9;
+  color: rgb(224 231 255 / 0.88);
+  -webkit-text-stroke: 0;
+  text-shadow:
+    0 1px 0 rgb(196 205 244 / 0.9),
+    0 2px 0 rgb(168 178 226 / 0.9),
+    0 3px 0 rgb(138 150 204 / 0.9),
+    0 4px 0 rgb(110 122 180 / 0.9),
+    0 5px 0 rgb(84 96 156 / 0.9),
+    0 6px 0 rgb(62 73 132 / 0.9),
+    0 7px 0 rgb(46 55 108 / 0.9),
+    0 8px 0 rgb(33 40 86 / 0.9),
+    0 9px 0 rgb(23 28 66 / 0.9),
+    0 10px 0 rgb(15 19 48 / 0.9),
+    0 16px 28px rgb(5 8 24 / 0.6),
+    0 24px 56px rgb(5 8 24 / 0.45),
+    0.06em 0.08em 30px rgb(245 179 53 / 0.12);
+  user-select: none;
+}
+
+/* Buttons: default / hover / focus-visible / active / disabled / loading / error */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0 24.96px;
+  border-radius: 2px;
+  font-weight: 500;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+  transition:
+    transform 200ms var(--ease-out-quart),
+    opacity 200ms,
+    background-color 200ms,
+    color 200ms,
+    border-color 200ms;
+  &:active:not(:disabled) {
+    transform: translateY(1px) scale(0.99);
+  }
+  &:disabled,
+  &[aria-busy="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--color-destructive);
+  }
+}
+@utility btn-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  &:hover:not(:disabled) {
+    background: var(--color-brand);
+  }
+}
+@utility btn-signal {
+  /* amber #FAAF3B with body-ink #1F2433 text: 8.3:1 AA on the CTA */
+  background: var(--color-signal);
+  color: oklch(0.262 0.029 270.1);
+  &:hover:not(:disabled) {
+    /* amber-deep #E28C06 hover keeps 6.9:1 against ink text */
+    background: oklch(0.713 0.156 67.1);
+  }
+}
+@utility btn-ghost-ink {
+  border-color: var(--color-ink-border);
+  color: var(--color-ink-foreground);
+  &:hover:not(:disabled) {
+    border-color: var(--color-signal);
+    color: var(--color-signal);
+  }
+}
+@utility btn-outline {
+  border-color: var(--color-foreground);
+  color: var(--color-foreground);
+  &:hover:not(:disabled) {
+    background: var(--color-foreground);
+    color: var(--color-background);
+  }
+}
+
+@utility field {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-input);
+  border-radius: 2px;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  transition: border-color 200ms;
+  &:hover:not(:disabled) {
+    border-color: var(--color-foreground);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 0;
+    border-color: var(--color-ring);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--color-destructive);
+  }
+}
+
+/* ── Icon life (site-wide) ─────────────────────────────────────────────
+   Every vendored NIcon carries the .nicon class. Icons are still at rest
+   and animate only on interaction: a crisp lift when their interactive
+   parent is hovered/focused, the open-state flip on FAQ toggles, and the
+   engagement-chapter activation settle. Transform/opacity only. */
+.nicon {
+  transition:
+    transform 200ms var(--ease-out-quart),
+    color 200ms;
+}
+a:hover .nicon,
+a:focus-visible .nicon,
+button:hover .nicon,
+button:focus-visible .nicon,
+.nicon:hover,
+[aria-expanded="true"] .nicon {
+  transform: translateY(-1px) scale(1.15);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nicon,
+  a:hover .nicon,
+  a:focus-visible .nicon,
+  button:hover .nicon,
+  button:focus-visible .nicon,
+  .nicon:hover,
+  [aria-expanded="true"] .nicon {
+    transition: none;
+    transform: none;
+  }
+}
+
+@utility link-underline {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -0.2em;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 250ms var(--ease-out-quart);
+  }
+  &:hover,
+  &:focus-visible {
+    &::after {
+      transform: scaleX(1);
+    }
+  }
+}
+
+/* Reveal default state is visible; JS hides only when motion is allowed. */
+.globe-companion {
+  opacity: 0.3;
+  will-change: transform, opacity;
+}
+@media (min-width: 1024px) {
+  .globe-companion {
+    opacity: 0.68;
+  }
+}
+[data-hscroll] {
+  overscroll-behavior-x: contain;
+}
+.globe-journey > section > .container-x {
+  position: relative;
+  z-index: 10;
+}
+/* Scrollbar utilities — intentional, styled scrollbars on every overflow container */
+/* WebKit */
+.scrollbar-y::-webkit-scrollbar {
+  width: 6px;
+}
+.scrollbar-y::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-y::-webkit-scrollbar-thumb {
+  background: var(--color-ink-muted);
+  border-radius: 3px;
+}
+.scrollbar-y::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted-foreground);
+}
+.scrollbar-x::-webkit-scrollbar {
+  height: 6px;
+}
+.scrollbar-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-x::-webkit-scrollbar-thumb {
+  background: var(--color-ink-muted);
+  border-radius: 3px;
+}
+.scrollbar-x::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted-foreground);
+}
+/* Firefox */
+.scrollbar-y {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-muted) transparent;
+}
+.scrollbar-x {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-muted) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  [data-word],
+  [data-scrub],
+  [data-reveal],
+  [data-step] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  [data-clip] {
+    clip-path: none !important;
+  }
+  [data-list-bar],
+  [data-scrub-bar],
+  [data-progress] {
+    transform: scaleX(1) !important;
+  }
+  [data-hscroll] {
+    overflow: visible;
+  }
+  [data-hscroll-track] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    transform: none !important;
+  }
+  [data-hscroll-track] > article {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* Long-form blog body */
+.prose-body p {
+  margin: 0 0 1.25em;
+  line-height: 1.75;
+  font-size: 1.075rem;
+}
+.prose-body h2 {
+  font-size: 1.6rem;
+  font-weight: 400;
+  margin: 2em 0 0.6em;
+  letter-spacing: -0.01em;
+}
+.prose-body h3 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 1.6em 0 0.5em;
+}
+.prose-body ul {
+  list-style: disc;
+  padding-left: 1.25em;
+  margin-bottom: 1.25em;
+}
+.prose-body li {
+  margin-bottom: 0.4em;
+  line-height: 1.7;
+}
+
+/* Pinned chapter (data-pin): only the active step is at full ink. Without JS,
+   or when the chapter does not fit the viewport, every step stays visible. */
+.pin-chapter.is-pinned [data-step] {
+  opacity: 0.45;
+}
+.pin-chapter.is-pinned [data-step].is-active {
+  opacity: 1;
+}
+/* Step icon: settles in when its step activates (transform-only, crisp
+   ease-out). No ambient loop — icons animate on interaction only. */
+.step-icon-wrap {
+  transform: scale(0.82);
+  transition: transform 200ms var(--ease-out-quart);
+}
+.pin-chapter.is-pinned [data-step].is-active .step-icon-wrap,
+.pin-chapter:not(.is-pinned) [data-step] .step-icon-wrap {
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-icon-wrap {
+    transform: none;
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-chapter.is-pinned [data-step] {
+    opacity: 1;
+  }
+}
