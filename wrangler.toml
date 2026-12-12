@@ -1,0 +1,10 @@
+name = "mentamark"
+compatibility_date = "2026-12-12"
+compatibility_flags = ["nodejs_compat"]
+
+[deploy]
+# Cloudflare Pages deployment via `wrangler pages deploy .output/public`
+# Build command: npm run build
+
+[[observability.enable_logs]]
+service = "mentamark"
