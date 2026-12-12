@@ -80,19 +80,34 @@ const ENGAGEMENT_STEPS: EngagementStep[] = [
 
 const LOTTIE_FETCH_ATTEMPTS = 3;
 const LOTTIE_RETRY_BASE_MS = 600;
+const lottieJsonCache = new Map<string, Promise<unknown>>();
+let lottieModulePromise: Promise<typeof import("lottie-web")["default"]> | null = null;
 
-/** Retries transient origin/CDN failures (e.g. 502) so the animation never sticks on its placeholder. */
-async function fetchLottieJson(url: string): Promise<unknown> {
-  for (let attempt = 0; attempt < LOTTIE_FETCH_ATTEMPTS; attempt++) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return await res.json();
-    } catch {
-      // network error: fall through to retry
+function getLottie() {
+  return (lottieModulePromise ??= import("lottie-web").then((mod) => mod.default));
+}
+
+/** Retries transient origin/CDN failures (e.g. 502) and deduplicates fetches. */
+function fetchLottieJson(url: string): Promise<unknown> {
+  const cached = lottieJsonCache.get(url);
+  if (cached) return cached;
+
+  const pending = (async () => {
+    for (let attempt = 0; attempt < LOTTIE_FETCH_ATTEMPTS; attempt++) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) return await res.json();
+      } catch {
+        // network error: fall through to retry
+      }
+      await new Promise((r) => setTimeout(r, LOTTIE_RETRY_BASE_MS * 2 ** attempt));
     }
-    await new Promise((r) => setTimeout(r, LOTTIE_RETRY_BASE_MS * 2 ** attempt));
-  }
-  return null;
+    lottieJsonCache.delete(url);
+    return null;
+  })();
+
+  lottieJsonCache.set(url, pending);
+  return pending;
 }
 
 const COVER_EVENT = "engagement-cover";
@@ -107,7 +122,15 @@ function setCovered(card: HTMLElement, covered: boolean) {
 
 const TAB_CLIP_PATH = "polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%)";
 
-function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion: boolean }) {
+function EngagementLottie({
+  slug,
+  reducedMotion,
+  FallbackIcon,
+}: {
+  slug: string;
+  reducedMotion: boolean;
+  FallbackIcon: typeof ChatSingle;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<AnimationItem | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -131,7 +154,7 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
       }
 
       Promise.all([
-        import("lottie-web").then((mod) => mod.default),
+        getLottie(),
         fetchLottieJson(`/lottie/engagement-${slug}.json`),
       ])
         .then(([lottie, animationData]) => {
@@ -145,6 +168,10 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
             loop: !reducedMotion,
             autoplay: false,
             animationData,
+            rendererSettings: {
+              preserveAspectRatio: "xMidYMid meet",
+              progressiveLoad: true,
+            },
           });
 
           animRef.current = anim;
@@ -166,18 +193,23 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
           onCoverChange = sync;
           card?.addEventListener(COVER_EVENT, sync);
 
-          playObserver = new IntersectionObserver(
-            (entries) => {
-              for (const entry of entries) inView = entry.isIntersecting;
-              sync();
-            },
-            { threshold: 0.2 },
-          );
+          if (typeof IntersectionObserver !== "undefined") {
+            playObserver = new IntersectionObserver(
+              (entries) => {
+                for (const entry of entries) inView = entry.isIntersecting;
+                sync();
+              },
+              { threshold: 0.05 },
+            );
 
-          playObserver.observe(containerRef.current);
+            playObserver.observe(containerRef.current);
+          } else {
+            inView = true;
+            sync();
+          }
         })
         .catch(() => {
-          // Keep fallback frame if local JSON or lottie-web fails to load.
+          // Keep fallback icon if local JSON or lottie-web fails to load.
         });
     };
 
@@ -201,7 +233,7 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
           }
         }
       },
-      { rootMargin: "600px 0px" },
+      { rootMargin: "900px 0px" },
     );
 
     bootObserver.observe(container);
@@ -211,7 +243,7 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
     bootTimer = setTimeout(() => {
       bootTimer = null;
       if (!booted) loadLottie();
-    }, 1500);
+    }, 1200);
 
     return () => {
       cancelled = true;
@@ -232,13 +264,16 @@ function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion
     <div className="relative flex h-full w-full items-center justify-center">
       <div
         ref={containerRef}
-        className="h-full max-h-[200px] w-full max-w-[320px] lg:max-h-[340px] lg:max-w-[440px]"
+        data-lottie-stage={slug}
+        className="h-[132px] w-full max-w-[240px] sm:h-[170px] sm:max-w-[320px] lg:h-[320px] lg:max-w-[440px]"
       />
       {!loaded && (
         <div
-          className="pointer-events-none absolute h-28 w-28 rounded-2xl border border-[#CBD5E1]/70 bg-white/70"
+          className="pointer-events-none absolute flex h-20 w-20 items-center justify-center rounded-2xl border border-[#CBD5E1]/70 bg-white/80 lg:h-28 lg:w-28"
           aria-hidden
-        />
+        >
+          <FallbackIcon size={28} className="text-[#1E2A68]/65" />
+        </div>
       )}
     </div>
   );
@@ -249,6 +284,7 @@ export function EngagementStackSection() {
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const veilRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -375,9 +411,10 @@ export function EngagementStackSection() {
         </div>
 
         {/* Sticky Stacking Card Deck */}
-        <div className="relative space-y-8 pb-8 lg:space-y-12">
+        <div className="relative space-y-6 pb-8 sm:space-y-8 lg:space-y-12">
           {ENGAGEMENT_STEPS.map((step, index) => {
             const StepIcon = step.Icon;
+            const isExpanded = expandedSlug === step.slug;
             return (
               <div
                 key={step.slug}
@@ -392,9 +429,9 @@ export function EngagementStackSection() {
                     transformOrigin: "center top",
                   } as React.CSSProperties
                 }
-                className="sticky top-[calc(74px+var(--card-index)*10px)] will-change-transform lg:top-[calc(92px+var(--card-index)*20px)]"
+                className="sticky top-[calc(70px+var(--card-index)*8px)] will-change-transform lg:top-[calc(92px+var(--card-index)*20px)]"
               >
-                <div className="relative grid min-h-[430px] grid-cols-1 overflow-hidden rounded-[20px] border border-[#D4DCEB] bg-white shadow-[0_18px_42px_-18px_rgba(12,20,64,0.16)] lg:min-h-[470px] lg:grid-cols-12">
+                <div className="relative grid grid-cols-1 overflow-hidden rounded-[20px] border border-[#D4DCEB] bg-white shadow-[0_18px_42px_-18px_rgba(12,20,64,0.16)] lg:min-h-[470px] lg:grid-cols-12">
                   {/* Top-Left Slanted Gold Accent Tab */}
                   <span
                     style={{ clipPath: TAB_CLIP_PATH }}
@@ -411,51 +448,68 @@ export function EngagementStackSection() {
                     aria-hidden
                   />
 
-                  {/* Left Column */}
-                  <div className="flex flex-col justify-between p-7 sm:p-9 lg:col-span-7 lg:p-11">
+                  {/* Lottie Stage — first on mobile so animation is always visible above copy */}
+                  <div className="order-first flex h-[152px] items-center justify-center border-b border-[#E2E8F0]/80 bg-[#F8F9FC]/70 px-4 py-3 sm:h-[190px] sm:p-6 lg:order-last lg:col-span-5 lg:h-auto lg:border-b-0 lg:border-l lg:p-10">
+                    <EngagementLottie
+                      slug={step.slug}
+                      reducedMotion={reducedMotion}
+                      FallbackIcon={StepIcon}
+                    />
+                  </div>
+
+                  {/* Copy Column */}
+                  <div className="flex flex-col justify-between p-5 sm:p-8 lg:col-span-7 lg:p-11">
                     <div>
                       <div className="flex items-center gap-3 pt-1">
-                        <span className="rounded-[4px] border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1 font-jakarta text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E2A68]">
+                        <span className="rounded-[4px] border border-[#CBD5E1] bg-[#F1F5F9] px-2.5 py-0.5 font-jakarta text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E2A68] sm:px-3 sm:py-1">
                           {step.phase}
                         </span>
-                        <StepIcon size={22} className="text-[#1E2A68]" aria-hidden />
+                        <StepIcon size={20} className="text-[#1E2A68]" aria-hidden />
                       </div>
 
-                      <h3 className="font-editorial mt-4 text-3xl font-semibold tracking-tight text-[#0C1440] lg:text-[2.65rem]">
+                      <h3 className="font-editorial mt-2.5 text-2xl font-semibold tracking-tight text-[#0C1440] sm:mt-4 sm:text-3xl lg:text-[2.65rem]">
                         {step.title}
                       </h3>
 
-                      <div className="my-4 h-[2px] w-10 bg-[#F5B335]" aria-hidden />
+                      <div className="my-2.5 h-[2px] w-10 bg-[#F5B335] sm:my-4" aria-hidden />
 
-                      <p className="font-jakarta text-[15.5px] font-medium leading-snug text-[#1E2A68]">
+                      <p className="font-jakarta text-sm font-medium leading-snug text-[#1E2A68] sm:text-[15.5px]">
                         {step.lead}
                       </p>
 
-                      <p className="font-jakarta mt-3 text-[14.5px] leading-relaxed text-[#475569]">
+                      <p
+                        className={`font-jakarta mt-2.5 text-[13.5px] leading-relaxed text-[#475569] sm:mt-3 sm:block sm:text-[14.5px] ${
+                          isExpanded ? "block" : "hidden"
+                        }`}
+                      >
                         {step.body}
                       </p>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSlug(isExpanded ? null : step.slug)}
+                        aria-expanded={isExpanded}
+                        className="mt-2 font-jakarta text-xs font-semibold text-[#1E2A68] underline decoration-[#F5B335] underline-offset-4 sm:hidden"
+                      >
+                        {isExpanded ? "Show less" : "Read details"}
+                      </button>
                     </div>
 
-                    <div className="mt-6 border-t border-[#E2E8F0] pt-5">
-                      <p className="font-jakarta mb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+                    <div className="mt-4 border-t border-[#E2E8F0] pt-3 sm:mt-6 sm:pt-5">
+                      <p className="font-jakarta mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] sm:mb-2.5">
                         Key Deliverables
                       </p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-1.5 sm:gap-2">
                         {step.deliverables.map((deliverable) => (
                           <span
                             key={deliverable}
-                            className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 font-jakarta text-xs font-medium text-[#1E2A68]"
+                            className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-jakarta text-[11px] font-medium text-[#1E2A68] sm:px-2.5 sm:py-1 sm:text-xs"
                           >
                             {deliverable}
                           </span>
                         ))}
                       </div>
                     </div>
-                  </div>
-
-                  {/* Right Column: Lottie Stage */}
-                  <div className="flex h-[210px] items-center justify-center border-t border-[#E2E8F0]/80 bg-[#F8F9FC]/60 p-6 lg:col-span-5 lg:h-auto lg:border-l lg:border-t-0 lg:p-10">
-                    <EngagementLottie slug={step.slug} reducedMotion={reducedMotion} />
                   </div>
                 </div>
               </div>

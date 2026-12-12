@@ -108,15 +108,20 @@ void main() {
  * while cutting GPU fill cost by 4–30× (full-section canvases reached ~6.5 MP
  * at 60 fps, starving the compositor and freezing scroll).
  */
-const MAX_RENDER_PIXELS = 240_000;
+const MAX_RENDER_PIXELS_DESKTOP = 240_000;
+const MAX_RENDER_PIXELS_MOBILE = 120_000;
 const MAX_RENDER_SCALE = 0.75;
 const FRAME_INTERVAL_MS = 1000 / 24;
 const BOOT_ROOT_MARGIN = "1200px 0px";
 const IDLE_BOOT_TIMEOUT_MS = 4000;
 
 function renderScaleFor(cssWidth: number, cssHeight: number): number {
+  const maxPixels =
+    typeof window !== "undefined" && window.innerWidth >= 1024
+      ? MAX_RENDER_PIXELS_DESKTOP
+      : MAX_RENDER_PIXELS_MOBILE;
   const area = Math.max(1, cssWidth * cssHeight);
-  return Math.min(MAX_RENDER_SCALE, Math.sqrt(MAX_RENDER_PIXELS / area));
+  return Math.min(MAX_RENDER_SCALE, Math.sqrt(maxPixels / area));
 }
 
 function whenIdle(cb: () => void): () => void {

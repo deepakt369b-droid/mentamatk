@@ -1,52 +1,78 @@
-// @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
-// or the app will break with duplicate plugins:
-//   - TanStack devtools (dev-only, first), tanstackStart, viteReact, tailwindcss, tsConfigPaths,
-//     nitro (build-only using cloudflare as a default target), VITE_* env injection, @ path alias,
-//     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
-// Never set ssr.external or resolve.external: the Worker has no runtime module resolution, so
-// the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
-// hosting already compresses at the edge.
-// You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
-import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { resolve } from "node:path";
+import tailwindcss from "@tailwindcss/vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import { nitro } from "nitro/vite";
+import { defineConfig } from "vite";
 
-export default defineConfig({
-  nitro: {
-    // NITRO_PRESET=node-server for Homedroid local SSR; defaults to cloudflare-pages for production.
-    preset: process.env.NITRO_PRESET || "cloudflare-pages",
-    routeRules: {
-      "/assets/**": {
-        headers: {
-          "Cache-Control": "public, max-age=31536000, immutable",
-        },
-      },
-      "/fonts/**": {
-        headers: {
-          "Cache-Control": "public, max-age=31536000, immutable",
-        },
-      },
-      "/images/**": {
-        headers: {
-          "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
-        },
-      },
-      "/lottie/**": {
-        headers: {
-          "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
-        },
-      },
-      "/favicon.svg": {
-        headers: {
-          "Cache-Control": "public, max-age=604800",
-        },
-      },
+export default defineConfig(({ command }) => ({
+  resolve: {
+    alias: {
+      "@": resolve(process.cwd(), "src"),
     },
+    tsconfigPaths: true,
+    dedupe: [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "@tanstack/react-query",
+      "@tanstack/query-core",
+    ],
   },
-  vite: {
-    server: { allowedHosts: [".trycloudflare.com"] },
+  server: {
+    host: "::",
+    port: 8080,
+    allowedHosts: [".trycloudflare.com"],
   },
-  tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
-    server: { entry: "server" },
-  },
-});
+  plugins: [
+    tailwindcss(),
+    tanstackStart({
+      importProtection: {
+        behavior: "error",
+        client: {
+          files: ["**/server/**"],
+          specifiers: ["server-only"],
+        },
+      },
+      // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+      server: { entry: "server" },
+    }),
+    ...(command === "build"
+      ? [
+          nitro({
+            // NITRO_PRESET=node-server for Homedroid local SSR; defaults to cloudflare-pages for production.
+            preset: process.env.NITRO_PRESET || "cloudflare-pages",
+            routeRules: {
+              "/assets/**": {
+                headers: {
+                  "Cache-Control": "public, max-age=31536000, immutable",
+                },
+              },
+              "/fonts/**": {
+                headers: {
+                  "Cache-Control": "public, max-age=31536000, immutable",
+                },
+              },
+              "/images/**": {
+                headers: {
+                  "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+                },
+              },
+              "/lottie/**": {
+                headers: {
+                  "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+                },
+              },
+              "/favicon.svg": {
+                headers: {
+                  "Cache-Control": "public, max-age=604800",
+                },
+              },
+            },
+          }),
+        ]
+      : []),
+    viteReact(),
+  ],
+}));

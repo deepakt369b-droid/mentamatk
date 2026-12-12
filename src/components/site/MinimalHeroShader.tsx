@@ -77,6 +77,16 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   return shader;
 }
 
+const FRAME_INTERVAL_MS = 1000 / 24;
+
+function heroRenderScale(cssWidth: number, cssHeight: number): number {
+  const isDesktop = window.innerWidth >= 1024;
+  const maxPixels = isDesktop ? 260_000 : 120_000;
+  const area = Math.max(1, cssWidth * cssHeight);
+  const maxDpr = isDesktop ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+  return Math.min(maxDpr, Math.sqrt(maxPixels / area));
+}
+
 export function MinimalHeroShader() {
   const host = useRef<HTMLDivElement>(null);
 
@@ -87,13 +97,19 @@ export function MinimalHeroShader() {
 
     let disposed = false;
     let raf = 0;
+    let bootTimer = 0;
     let cleanup = () => {};
 
-    void (async () => {
+    const startShader = () => {
+      if (disposed) return;
       const canvas = document.createElement("canvas");
       canvas.className = "h-full w-full block";
       el.appendChild(canvas);
-      const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+      const gl = canvas.getContext("webgl2", {
+        antialias: false,
+        alpha: false,
+        powerPreference: window.innerWidth >= 1024 ? "default" : "low-power",
+      });
       if (!gl || disposed) {
         // Fallback: the parent's CSS gradient stands; remove the dead canvas.
         canvas.remove();
@@ -134,12 +150,12 @@ export function MinimalHeroShader() {
       };
       window.addEventListener("pointermove", onPointer, { passive: true });
 
-      const DPR = Math.min(window.devicePixelRatio, 1.5);
       const resize = () => {
         const w = el.clientWidth || 1;
         const h = el.clientHeight || 1;
-        canvas.width = Math.round(w * DPR);
-        canvas.height = Math.round(h * DPR);
+        const scale = heroRenderScale(w, h);
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
         gl.viewport(0, 0, canvas.width, canvas.height);
       };
       resize();
@@ -154,13 +170,15 @@ export function MinimalHeroShader() {
       io.observe(el);
 
       const start = performance.now();
-      const tick = () => {
+      let lastDraw = -Infinity;
+      const tick = (now: number) => {
         if (disposed) return;
-        if (visible) {
+        if (visible && now - lastDraw >= FRAME_INTERVAL_MS) {
+          lastDraw = now;
           mx += (tx - mx) * 0.04;
           my += (ty - my) * 0.04;
           gl.uniform2f(uRes, canvas.width, canvas.height);
-          gl.uniform1f(uTime, (performance.now() - start) / 1000);
+          gl.uniform1f(uTime, (now - start) / 1000);
           gl.uniform2f(uMouse, mx, my);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
@@ -178,10 +196,14 @@ export function MinimalHeroShader() {
         gl.getExtension("WEBGL_lose_context")?.loseContext();
         canvas.remove();
       };
-    })();
+    };
+
+    // Defer WebGL2 context creation so the static CSS gradient paints first at FCP.
+    bootTimer = window.setTimeout(startShader, 40);
 
     return () => {
       disposed = true;
+      window.clearTimeout(bootTimer);
       cleanup();
     };
   }, []);

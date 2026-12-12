@@ -244,13 +244,15 @@ function mountScene(host: HTMLDivElement): Promise<{
     canvas.style.touchAction = "pan-y";
     host.appendChild(canvas);
 
+    const isDesktop = window.matchMedia(desktopQuery).matches;
+
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
       canvas,
-      powerPreference: "high-performance",
+      powerPreference: isDesktop ? "high-performance" : "low-power",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isDesktop ? 1.5 : 1.25));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.3;
 
@@ -284,7 +286,6 @@ function mountScene(host: HTMLDivElement): Promise<{
     axialTiltGroup.add(logoOrbitGroup);
 
     // ── Globe mesh (high-res textures) ───────────────
-    const isDesktop = window.matchMedia(desktopQuery).matches;
     const [colorCnv, reliefCnv] = drawGlobeCanvases(isDesktop);
     const colorTex = new THREE.CanvasTexture(colorCnv);
     colorTex.colorSpace = THREE.SRGBColorSpace;
@@ -296,7 +297,7 @@ function mountScene(host: HTMLDivElement): Promise<{
     reliefTex.wrapT = THREE.ClampToEdgeWrapping;
 
     const globeMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(GLOBE_RADIUS, 96, 64),
+      new THREE.SphereGeometry(GLOBE_RADIUS, isDesktop ? 96 : 48, isDesktop ? 64 : 32),
       new THREE.MeshStandardMaterial({
         map: colorTex,
         bumpMap: reliefTex,
@@ -393,11 +394,16 @@ function mountScene(host: HTMLDivElement): Promise<{
 
     // ── Animation loop ───────────────────────────────
     // Upright spin only: rotation.x / rotation.z are never animated on scroll.
+    // Pause rendering when scrolled out of view (especially on mobile where
+    // the globe is inline in the Hero and not sticky).
     let lastTime = performance.now();
     let animId = 0;
+    let isVisible = true;
+    let disposed = false;
 
     const tick = (now: number) => {
-      if (animId === 0) return;
+      animId = 0;
+      if (disposed || !isVisible) return;
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
@@ -415,11 +421,40 @@ function mountScene(host: HTMLDivElement): Promise<{
       stats.frameMs = Math.round(frameMs * 100) / 100;
       animId = requestAnimationFrame(tick);
     };
-    animId = requestAnimationFrame(tick);
+
+    const startLoop = () => {
+      if (!animId && isVisible && !disposed) {
+        lastTime = performance.now();
+        animId = requestAnimationFrame(tick);
+      }
+    };
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          const next = entries.some((entry) => entry.isIntersecting);
+          if (next === isVisible) return;
+          isVisible = next;
+          if (isVisible) {
+            startLoop();
+          } else if (animId) {
+            cancelAnimationFrame(animId);
+            animId = 0;
+          }
+        },
+        { threshold: 0.01 },
+      );
+      io.observe(host);
+    }
+
+    startLoop();
 
     // ── Cleanup ──────────────────────────────────────
     const dispose = () => {
-      cancelAnimationFrame(animId);
+      disposed = true;
+      if (animId) cancelAnimationFrame(animId);
+      io?.disconnect();
       ro.disconnect();
       scene.traverse((o) => {
         const mesh = o as MeshType;
