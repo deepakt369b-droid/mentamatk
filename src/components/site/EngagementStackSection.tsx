@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AnimationItem } from "lottie-web";
+import type { AnimationItem, LottiePlayer } from "lottie-web";
 import {
   ChatSingle,
   CheckmarkBadge,
@@ -81,10 +81,12 @@ const ENGAGEMENT_STEPS: EngagementStep[] = [
 const LOTTIE_FETCH_ATTEMPTS = 3;
 const LOTTIE_RETRY_BASE_MS = 600;
 const lottieJsonCache = new Map<string, Promise<unknown>>();
-let lottieModulePromise: Promise<typeof import("lottie-web")["default"]> | null = null;
+let lottieModulePromise: Promise<LottiePlayer> | null = null;
 
 function getLottie() {
-  return (lottieModulePromise ??= import("lottie-web").then((mod) => mod.default));
+  return (lottieModulePromise ??= import("lottie-web/build/player/lottie_light").then(
+    (mod) => (mod.default ?? mod) as unknown as LottiePlayer,
+  ));
 }
 
 /** Retries transient origin/CDN failures (e.g. 502) and deduplicates fetches. */
@@ -170,15 +172,16 @@ function EngagementLottie({
             animationData,
             rendererSettings: {
               preserveAspectRatio: "xMidYMid meet",
-              progressiveLoad: true,
             },
           });
 
           animRef.current = anim;
           setLoaded(true);
 
+          const restFrame = Math.min(12, Math.max(0, Math.floor((anim.totalFrames || 1) / 3)));
+          anim.goToAndStop(restFrame, true);
+
           if (reducedMotion) {
-            anim.goToAndStop(0, true);
             return;
           }
 

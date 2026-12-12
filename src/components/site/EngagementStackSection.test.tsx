@@ -11,7 +11,7 @@ const { loadAnimationMock } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("lottie-web", () => ({
+vi.mock("lottie-web/build/player/lottie_light", () => ({
   default: {
     loadAnimation: loadAnimationMock,
   },
