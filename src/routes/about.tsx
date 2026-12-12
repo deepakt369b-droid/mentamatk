@@ -62,10 +62,10 @@ const teamQuery = queryOptions({
 });
 
 const DEFAULT_PORTRAITS: Record<number, string> = {
-  0: "/images/leadership/leader-1.jpg",
-  1: "/images/leadership/leader-2.jpg",
-  2: "/images/leadership/leader-3.jpg",
-  3: "/images/leadership/leader-4.jpg",
+  0: "/images/leadership/leader-1.webp",
+  1: "/images/leadership/leader-2.webp",
+  2: "/images/leadership/leader-3.webp",
+  3: "/images/leadership/leader-4.webp",
 };
 
 export const Route = createFileRoute("/about")({

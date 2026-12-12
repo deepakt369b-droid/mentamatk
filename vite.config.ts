@@ -11,7 +11,8 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   nitro: {
-    preset: "node-server",
+    // NITRO_PRESET=node-server for Homedroid local SSR; defaults to cloudflare-pages for production.
+    preset: process.env.NITRO_PRESET || "cloudflare-pages",
     routeRules: {
       "/assets/**": {
         headers: {
