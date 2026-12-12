@@ -350,6 +350,7 @@ export function useGlobeJourney(scope: RefObject<HTMLElement | null>) {
         // below the engagement chapter it fades smoothly to 0 before the
         // regulatory matrix and team section. Screen-space x/y, scale and
         // opacity only — never rotation, so it can never tumble.
+        let onDockResize = () => {};
         if (context.conditions["desktop"]) {
           const overlay = root.querySelector<HTMLElement>("[data-globe-overlay]");
           if (overlay) {
@@ -384,14 +385,35 @@ export function useGlobeJourney(scope: RefObject<HTMLElement | null>) {
 
             // Zone 3 — engagement chapter: glide into the left dock slot and
             // restore full strength.
+            // Cache each dock marker's viewport-relative center X once; it only
+            // changes on resize, so the per-frame scrub callback stays
+            // layout-free instead of calling getBoundingClientRect every frame.
+            const dockMarkerCenterX = new Map<HTMLElement, number>();
+            const refreshDockCache = () => {
+              dockMarkerCenterX.clear();
+              root.querySelectorAll<HTMLElement>("[data-globe-dock]").forEach((m) => {
+                const r = m.getBoundingClientRect();
+                dockMarkerCenterX.set(m, r.left + r.width / 2);
+              });
+            };
+            refreshDockCache();
+            let dockResizeTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+            onDockResize = () => {
+              clearTimeout(dockResizeTimer);
+              dockResizeTimer = setTimeout(refreshDockCache, 150);
+            };
+            window.addEventListener("resize", onDockResize, { passive: true });
+
             root.querySelectorAll<HTMLElement>("[data-globe-dock]").forEach((marker) => {
               const scale = parseFloat(marker.dataset["globeScale"] ?? "0.8");
               const yVh = parseFloat(marker.dataset["globeY"] ?? "50");
+              const centerX = dockMarkerCenterX.get(marker);
               gsap.to(globeEl, {
-                x: () => {
-                  const r = marker.getBoundingClientRect();
-                  return r.left + r.width / 2 - window.innerWidth / 2 - naturalOffsetX();
-                },
+                x: () =>
+                  (centerX ??
+                    marker.getBoundingClientRect().left + marker.getBoundingClientRect().width / 2) -
+                  window.innerWidth / 2 -
+                  naturalOffsetX(),
                 y: () => (window.innerHeight * yVh) / 100 - window.innerHeight / 2,
                 scale,
                 opacity: 0.08,
@@ -427,7 +449,9 @@ export function useGlobeJourney(scope: RefObject<HTMLElement | null>) {
           }
         }
 
-        context.add(() => () => {});
+        context.add(() => {
+          window.removeEventListener("resize", onDockResize);
+        });
       });
     })().catch(() => {
       cleanup();

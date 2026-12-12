@@ -102,10 +102,33 @@ void main() {
 }
 `;
 
-export function SilkShaderCanvas({
-  variant,
-  className = "",
-}: SilkShaderCanvasProps) {
+/**
+ * Perf budget. The silk field is low-frequency noise, so rendering it into a
+ * smaller backbuffer and letting CSS upscale it is visually indistinguishable
+ * while cutting GPU fill cost by 4–30× (full-section canvases reached ~6.5 MP
+ * at 60 fps, starving the compositor and freezing scroll).
+ */
+const MAX_RENDER_PIXELS = 240_000;
+const MAX_RENDER_SCALE = 0.75;
+const FRAME_INTERVAL_MS = 1000 / 24;
+const BOOT_ROOT_MARGIN = "1200px 0px";
+const IDLE_BOOT_TIMEOUT_MS = 4000;
+
+function renderScaleFor(cssWidth: number, cssHeight: number): number {
+  const area = Math.max(1, cssWidth * cssHeight);
+  return Math.min(MAX_RENDER_SCALE, Math.sqrt(MAX_RENDER_PIXELS / area));
+}
+
+function whenIdle(cb: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(cb, { timeout: IDLE_BOOT_TIMEOUT_MS });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(cb, 60);
+  return () => window.clearTimeout(id);
+}
+
+export function SilkShaderCanvas({ variant, className = "" }: SilkShaderCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -114,10 +137,9 @@ export function SilkShaderCanvas({
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reducedMotion) return;
+    let cancelIdle = () => {};
 
     let disposed = false;
     let cleanupGl: (() => void) | null = null;
@@ -187,10 +209,10 @@ export function SilkShaderCanvas({
       let width = 0;
       let height = 0;
       const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const rect = container.getBoundingClientRect();
-        width = Math.max(1, Math.floor(rect.width * dpr));
-        height = Math.max(1, Math.floor(rect.height * dpr));
+        const scale = renderScaleFor(rect.width, rect.height);
+        width = Math.max(1, Math.floor(rect.width * scale));
+        height = Math.max(1, Math.floor(rect.height * scale));
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
@@ -223,10 +245,16 @@ export function SilkShaderCanvas({
       let isVisible = true;
       let rafId = 0;
       const startTime = performance.now();
+      let lastDraw = -Infinity;
 
       const render = (now: number) => {
         rafId = 0;
         if (!isVisible || disposed) return;
+        if (now - lastDraw < FRAME_INTERVAL_MS) {
+          rafId = window.requestAnimationFrame(render);
+          return;
+        }
+        lastDraw = now;
 
         mouseX += (targetMouseX - mouseX) * 0.05;
         mouseY += (targetMouseY - mouseY) * 0.05;
@@ -272,6 +300,7 @@ export function SilkShaderCanvas({
           gl.deleteProgram(program);
           gl.deleteShader(vert);
           gl.deleteShader(frag);
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
         };
       } else {
         cleanupGl = () => {
@@ -298,18 +327,25 @@ export function SilkShaderCanvas({
         for (const entry of entries) {
           if (entry.isIntersecting) {
             bootObserver.disconnect();
+            cancelIdle();
             initWebGL();
             break;
           }
         }
       },
-      { rootMargin: "200px 0px" },
+      { rootMargin: BOOT_ROOT_MARGIN },
     );
 
     bootObserver.observe(container);
+    // Warm the context in idle time after load so WebGL setup never lands mid-scroll.
+    cancelIdle = whenIdle(() => {
+      bootObserver.disconnect();
+      initWebGL();
+    });
 
     return () => {
       disposed = true;
+      cancelIdle();
       bootObserver.disconnect();
       cleanupGl?.();
     };

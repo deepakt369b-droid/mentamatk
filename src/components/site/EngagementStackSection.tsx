@@ -51,11 +51,7 @@ const ENGAGEMENT_STEPS: EngagementStep[] = [
     phase: "Framework Architecture",
     lead: "Engineering practical, proportionate compliance frameworks built around how your teams actually operate.",
     body: "No generic off-the-shelf templates. We author board-ready compliance manuals, customer due diligence (CDD/EDD) workflows, escalation protocols, and proliferation financing controls that satisfy UAE examiners while preserving commercial speed and operational clarity.",
-    deliverables: [
-      "Tailored AML/CFT Policies",
-      "CDD & EDD Workflows",
-      "Risk Scoring Architecture",
-    ],
+    deliverables: ["Tailored AML/CFT Policies", "CDD & EDD Workflows", "Risk Scoring Architecture"],
     Icon: Pen,
   },
   {
@@ -64,11 +60,7 @@ const ENGAGEMENT_STEPS: EngagementStep[] = [
     phase: "Operational Rollout",
     lead: "Embedding policies, screening systems, and governance routines directly with your leadership and front line.",
     body: "Our advisors work alongside your MLRO, Compliance Officer, and operations teams to configure alert tuning, roll out role-specific mandatory AML/CFT training for Board and staff, and clear remediation action plans on schedule with documented audit trails.",
-    deliverables: [
-      "MLRO & Staff Training",
-      "System & Alert Calibration",
-      "Remediation Execution",
-    ],
+    deliverables: ["MLRO & Staff Training", "System & Alert Calibration", "Remediation Execution"],
     Icon: Wrench,
   },
   {
@@ -86,15 +78,36 @@ const ENGAGEMENT_STEPS: EngagementStep[] = [
   },
 ];
 
+const LOTTIE_FETCH_ATTEMPTS = 3;
+const LOTTIE_RETRY_BASE_MS = 600;
+
+/** Retries transient origin/CDN failures (e.g. 502) so the animation never sticks on its placeholder. */
+async function fetchLottieJson(url: string): Promise<unknown> {
+  for (let attempt = 0; attempt < LOTTIE_FETCH_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.json();
+    } catch {
+      // network error: fall through to retry
+    }
+    await new Promise((r) => setTimeout(r, LOTTIE_RETRY_BASE_MS * 2 ** attempt));
+  }
+  return null;
+}
+
+const COVER_EVENT = "engagement-cover";
+const COVERED_PROGRESS = 0.98;
+
+function setCovered(card: HTMLElement, covered: boolean) {
+  const next = covered ? "true" : "false";
+  if (card.dataset["covered"] === next) return;
+  card.dataset["covered"] = next;
+  card.dispatchEvent(new Event(COVER_EVENT));
+}
+
 const TAB_CLIP_PATH = "polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%)";
 
-function EngagementLottie({
-  slug,
-  reducedMotion,
-}: {
-  slug: string;
-  reducedMotion: boolean;
-}) {
+function EngagementLottie({ slug, reducedMotion }: { slug: string; reducedMotion: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<AnimationItem | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -106,16 +119,20 @@ function EngagementLottie({
     let cancelled = false;
     let playObserver: IntersectionObserver | null = null;
     let booted = false;
+    let bootTimer: ReturnType<typeof setTimeout> | null = null;
+    let onCoverChange: (() => void) | null = null;
 
     const loadLottie = () => {
       if (booted || cancelled) return;
       booted = true;
+      if (bootTimer) {
+        clearTimeout(bootTimer);
+        bootTimer = null;
+      }
 
       Promise.all([
         import("lottie-web").then((mod) => mod.default),
-        fetch(`/lottie/engagement-${slug}.json`).then((res) =>
-          res.ok ? res.json() : null,
-        ),
+        fetchLottieJson(`/lottie/engagement-${slug}.json`),
       ])
         .then(([lottie, animationData]) => {
           if (cancelled || !lottie || !animationData || !containerRef.current) {
@@ -138,15 +155,21 @@ function EngagementLottie({
             return;
           }
 
+          // A sticky card fully covered by the next one still "intersects",
+          // so also pause while covered — only the card on top animates.
+          const card = containerRef.current.closest<HTMLElement>("[data-engagement-card]");
+          let inView = false;
+          const sync = () => {
+            if (inView && card?.dataset["covered"] !== "true") anim.play();
+            else anim.pause();
+          };
+          onCoverChange = sync;
+          card?.addEventListener(COVER_EVENT, sync);
+
           playObserver = new IntersectionObserver(
             (entries) => {
-              for (const entry of entries) {
-                if (entry.isIntersecting) {
-                  anim.play();
-                } else {
-                  anim.pause();
-                }
-              }
+              for (const entry of entries) inView = entry.isIntersecting;
+              sync();
             },
             { threshold: 0.2 },
           );
@@ -154,7 +177,7 @@ function EngagementLottie({
           playObserver.observe(containerRef.current);
         })
         .catch(() => {
-          // Keep fallback frame if local JSON or lottie-web fails to load
+          // Keep fallback frame if local JSON or lottie-web fails to load.
         });
     };
 
@@ -167,6 +190,7 @@ function EngagementLottie({
       };
     }
 
+    // Boot when the card comes within a generous preload margin of the viewport.
     const bootObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -177,15 +201,28 @@ function EngagementLottie({
           }
         }
       },
-      { rootMargin: "300px 0px" },
+      { rootMargin: "600px 0px" },
     );
 
     bootObserver.observe(container);
 
+    // Fallback: always boot shortly after mount so the animation is ready even
+    // when IntersectionObserver misfires (e.g. section sits just below a tall hero).
+    bootTimer = setTimeout(() => {
+      bootTimer = null;
+      if (!booted) loadLottie();
+    }, 1500);
+
     return () => {
       cancelled = true;
+      if (bootTimer) clearTimeout(bootTimer);
       bootObserver.disconnect();
       playObserver?.disconnect();
+      if (onCoverChange) {
+        container
+          .closest("[data-engagement-card]")
+          ?.removeEventListener(COVER_EVENT, onCoverChange);
+      }
       animRef.current?.destroy();
       animRef.current = null;
     };
@@ -229,7 +266,9 @@ export function EngagementStackSection() {
 
     if (reducedMotion) {
       cardRefs.current.forEach((card) => {
-        if (card) card.style.transform = "";
+        if (!card) return;
+        card.style.transform = "";
+        setCovered(card, false);
       });
       veilRefs.current.forEach((veil) => {
         if (veil) veil.style.opacity = "0";
@@ -238,9 +277,12 @@ export function EngagementStackSection() {
     }
 
     let rafId = 0;
+    let lastComputeY = window.scrollY;
+    const SCROLL_DELTA_THRESHOLD = 3;
 
     const updateCards = () => {
       rafId = 0;
+      lastComputeY = window.scrollY;
       const isDesktop = window.innerWidth >= 1024;
       const total = ENGAGEMENT_STEPS.length;
 
@@ -251,6 +293,7 @@ export function EngagementStackSection() {
         if (!card) continue;
 
         if (!nextCard) {
+          setCovered(card, false);
           card.style.transform = "scale(1)";
           if (veil) veil.style.opacity = "0";
           continue;
@@ -259,18 +302,14 @@ export function EngagementStackSection() {
         const cardRect = card.getBoundingClientRect();
         const nextRect = nextCard.getBoundingClientRect();
         const stickyTop = isDesktop ? 92 + i * 20 : 74 + i * 10;
-        const nextStickyTop = isDesktop
-          ? 92 + (i + 1) * 20
-          : 74 + (i + 1) * 10;
+        const nextStickyTop = isDesktop ? 92 + (i + 1) * 20 : 74 + (i + 1) * 10;
 
         const overlapStart =
-          cardRect.height > 0
-            ? stickyTop + cardRect.height * 0.75
-            : stickyTop + 300;
+          cardRect.height > 0 ? stickyTop + cardRect.height * 0.75 : stickyTop + 300;
         const rawProgress =
-          (overlapStart - nextRect.top) /
-          Math.max(1, overlapStart - nextStickyTop);
+          (overlapStart - nextRect.top) / Math.max(1, overlapStart - nextStickyTop);
         const progress = Math.min(1, Math.max(0, rawProgress));
+        setCovered(card, progress >= COVERED_PROGRESS);
 
         const targetMinScale = 1 - (total - 1 - i) * 0.025;
         const scale = 1 - progress * (1 - targetMinScale);
@@ -282,15 +321,21 @@ export function EngagementStackSection() {
       }
     };
 
-    const onScroll = () => {
+    const schedule = () => {
       if (!rafId) {
         rafId = window.requestAnimationFrame(updateCards);
       }
     };
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastComputeY) < SCROLL_DELTA_THRESHOLD) return;
+      lastComputeY = y;
+      schedule();
+    };
 
     updateCards();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
@@ -317,17 +362,14 @@ export function EngagementStackSection() {
             </div>
             <h2 className="font-editorial text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.08] tracking-[-0.02em]">
               <span className="text-[#0C1440]">Our structured </span>
-              <span className="italic text-[#1E2A68]">
-                engagement approach.
-              </span>
+              <span className="italic text-[#1E2A68]">engagement approach.</span>
             </h2>
           </div>
 
           <div className="lg:col-span-5">
             <p className="font-jakarta text-[15px] leading-relaxed text-[#334155]">
-              Senior-led from kick-off to regulatory closure. Every UAE AML/CFT,
-              risk advisory, and audit mandate is executed directly by former
-              examiners and certified practitioners.
+              Senior-led from kick-off to regulatory closure. Every UAE AML/CFT, risk advisory, and
+              audit mandate is executed directly by former examiners and certified practitioners.
             </p>
           </div>
         </div>
@@ -339,6 +381,7 @@ export function EngagementStackSection() {
             return (
               <div
                 key={step.slug}
+                data-engagement-card
                 ref={(el) => {
                   cardRefs.current[index] = el;
                 }}
@@ -375,21 +418,14 @@ export function EngagementStackSection() {
                         <span className="rounded-[4px] border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1 font-jakarta text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E2A68]">
                           {step.phase}
                         </span>
-                        <StepIcon
-                          size={22}
-                          className="text-[#1E2A68]"
-                          aria-hidden
-                        />
+                        <StepIcon size={22} className="text-[#1E2A68]" aria-hidden />
                       </div>
 
                       <h3 className="font-editorial mt-4 text-3xl font-semibold tracking-tight text-[#0C1440] lg:text-[2.65rem]">
                         {step.title}
                       </h3>
 
-                      <div
-                        className="my-4 h-[2px] w-10 bg-[#F5B335]"
-                        aria-hidden
-                      />
+                      <div className="my-4 h-[2px] w-10 bg-[#F5B335]" aria-hidden />
 
                       <p className="font-jakarta text-[15.5px] font-medium leading-snug text-[#1E2A68]">
                         {step.lead}
@@ -419,10 +455,7 @@ export function EngagementStackSection() {
 
                   {/* Right Column: Lottie Stage */}
                   <div className="flex h-[210px] items-center justify-center border-t border-[#E2E8F0]/80 bg-[#F8F9FC]/60 p-6 lg:col-span-5 lg:h-auto lg:border-l lg:border-t-0 lg:p-10">
-                    <EngagementLottie
-                      slug={step.slug}
-                      reducedMotion={reducedMotion}
-                    />
+                    <EngagementLottie slug={step.slug} reducedMotion={reducedMotion} />
                   </div>
                 </div>
               </div>
